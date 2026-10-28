@@ -5,11 +5,12 @@ Trabalho de Desenvolvimento de Sistemas
 Back-end: Python + Flask + SQLite (via SQLAlchemy)
 """
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, send_file
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date, timedelta
 from functools import wraps
+from io import BytesIO
 import os
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -73,7 +74,7 @@ class Professor(db.Model):
 
 CATEGORIAS_LIVRO = [
     'Romance', 'Fantasia', 'Ficção científica', 'Suspense',
-    'Terror', 'Biografia', 'Autoajuda'
+    'Terror', 'Biografia', 'Autoajuda', 'Conto'
 ]
 
 
@@ -518,32 +519,95 @@ def historico(pessoa_nome):
 #  ROTA - RELATÓRIOS
 # =========================================================
 
-@app.route('/relatorios')
-@login_obrigatorio
-def relatorios():
+def dados_relatorio():
+    """Reúne os números e listas usados no relatório (tela e PDF)."""
     atualizar_atrasos()
-
-    total_emprestimos = Emprestimo.query.count()
-    total_devolucoes = Emprestimo.query.filter_by(status='Devolvido').count()
-    total_atrasados = Emprestimo.query.filter_by(status='Atrasado').count()
-    total_ativos = Emprestimo.query.filter_by(status='Ativo').count()
-
     mais_usados = db.session.query(
         Livro.titulo, db.func.count(Emprestimo.id).label('qtd')
     ).join(Emprestimo, Emprestimo.livro_id == Livro.id) \
      .group_by(Livro.id).order_by(db.desc('qtd')).limit(10).all()
-
-    ultimas_fichas = Emprestimo.query.order_by(Emprestimo.data_emprestimo.desc()).limit(15).all()
-
-    return render_template(
-        'relatorios.html',
-        total_emprestimos=total_emprestimos,
-        total_devolucoes=total_devolucoes,
-        total_atrasados=total_atrasados,
-        total_ativos=total_ativos,
+    return dict(
+        total_emprestimos=Emprestimo.query.count(),
+        total_devolucoes=Emprestimo.query.filter_by(status='Devolvido').count(),
+        total_atrasados=Emprestimo.query.filter_by(status='Atrasado').count(),
+        total_ativos=Emprestimo.query.filter_by(status='Ativo').count(),
         mais_usados=mais_usados,
-        ultimas_fichas=ultimas_fichas
+        ultimas_fichas=Emprestimo.query.order_by(Emprestimo.data_emprestimo.desc()).limit(15).all()
     )
+
+
+@app.route('/relatorios')
+@login_obrigatorio
+def relatorios():
+    return render_template('relatorios.html', **dados_relatorio())
+
+
+@app.route('/relatorios/pdf')
+@login_obrigatorio
+def relatorio_pdf():
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import cm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    d = dados_relatorio()
+    estilos = getSampleStyleSheet()
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=2*cm, rightMargin=2*cm,
+                            topMargin=2*cm, bottomMargin=2*cm,
+                            title='Relatório da Biblioteca Escolar')
+    verde = colors.HexColor('#2f5d50')
+
+    def tabela(dados, larguras):
+        t = Table(dados, colWidths=larguras, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), verde),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#cfcabd')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f6f4ef')]),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ]))
+        return t
+
+    el = [
+        Paragraph('Relatório da Biblioteca Escolar', estilos['Title']),
+        Paragraph('Gerado em %s' % datetime.now().strftime('%d/%m/%Y às %H:%M'), estilos['Normal']),
+        Spacer(1, 0.6*cm),
+        Paragraph('Resumo geral', estilos['Heading2']),
+        tabela([
+            ['Total de empréstimos', 'Devoluções realizadas', 'Empréstimos ativos', 'Em atraso'],
+            [d['total_emprestimos'], d['total_devolucoes'], d['total_ativos'], d['total_atrasados']],
+        ], [4.25*cm]*4),
+        Spacer(1, 0.5*cm),
+        Paragraph('Livros mais utilizados', estilos['Heading2']),
+    ]
+    if d['mais_usados']:
+        linhas = [['Livro', 'Vezes emprestado']] + [[t, q] for t, q in d['mais_usados']]
+        el.append(tabela(linhas, [13*cm, 4*cm]))
+    else:
+        el.append(Paragraph('Ainda não há dados suficientes.', estilos['Normal']))
+
+    el += [Spacer(1, 0.5*cm), Paragraph('Últimas fichas registradas', estilos['Heading2'])]
+    if d['ultimas_fichas']:
+        linhas = [['Pessoa', 'Livro', 'Empréstimo', 'Status']]
+        for f in d['ultimas_fichas']:
+            linhas.append([
+                Paragraph(f.pessoa_nome, estilos['BodyText']),
+                Paragraph(f.livro.titulo, estilos['BodyText']),
+                f.data_emprestimo.strftime('%d/%m/%Y'),
+                f.status,
+            ])
+        el.append(tabela(linhas, [5*cm, 6.5*cm, 3*cm, 2.5*cm]))
+    else:
+        el.append(Paragraph('Nenhuma ficha registrada ainda.', estilos['Normal']))
+
+    doc.build(el)
+    buffer.seek(0)
+    nome = 'relatorio_biblioteca_%s.pdf' % date.today().strftime('%Y%m%d')
+    return send_file(buffer, mimetype='application/pdf', as_attachment=True, download_name=nome)
 
 
 # =========================================================

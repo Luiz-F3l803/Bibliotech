@@ -11,7 +11,7 @@ Projeto de Desenvolvimento de Sistemas — back-end em Python (Flask) + banco de
 - Aviso visual de empréstimos atrasados na tela inicial
 - Busca de livros por título, autor ou categoria
 - Histórico de empréstimos por aluno/professor
-- Relatórios de empréstimos, devoluções e livros mais utilizados
+- Relatórios de empréstimos, devoluções e livros mais utilizados, com botão para gerar PDF
 - Login de funcionários com senha criptografada (hash), protegendo o acesso ao sistema
 
 ## Como rodar no seu computador (ou nos computadores da escola)
