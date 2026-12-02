@@ -136,7 +136,7 @@
                 <td>{{ f.usuario }}</td>
                 <td>
                     <form method="POST" action="{{ url_for('deletar_cadastro', tipo='funcionario', item_id=f.id) }}"
-                          onsubmit="return confirm('Excluir funcionário {{ f.nome }}?');">
+                          onsubmit="return confirm('Excluir funcionário {{ f.nome }}? Todos os dados desse usuário (fichas, livros, alunos etc.) também serão apagados.');">
                         <button type="submit" class="btn-mini btn-mini-excluir">Excluir</button>
                     </form>
                 </td>

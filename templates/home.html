@@ -54,6 +54,7 @@
                 <td>{{ f.data_devolucao_prevista.strftime('%d/%m/%Y') }}</td>
                 <td><span class="badge badge-{{ f.status|lower }}">{{ f.status }}</span></td>
                 <td class="acoes-tabela">
+                    <a href="{{ url_for('editar_ficha', ficha_id=f.id) }}" class="btn-mini btn-mini-editar">Editar</a>
                     <form method="POST" action="{{ url_for('devolver_ficha', ficha_id=f.id) }}" style="display:inline">
                         <button type="submit" class="btn-mini btn-mini-ok">Devolver</button>
                     </form>

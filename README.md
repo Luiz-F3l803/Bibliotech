@@ -11,8 +11,15 @@ Projeto de Desenvolvimento de Sistemas — back-end em Python (Flask) + banco de
 - Aviso visual de empréstimos atrasados na tela inicial
 - Busca de livros por título, autor ou categoria
 - Histórico de empréstimos por aluno/professor
-- Relatórios de empréstimos, devoluções e livros mais utilizados
+- Relatórios de empréstimos, devoluções e livros mais utilizados, com botão para gerar PDF
 - Login de funcionários com senha criptografada (hash), protegendo o acesso ao sistema
+- Cada usuário (login) enxerga apenas os próprios dados: fichas, alunos, professores, turmas, livros e fileiras não são compartilhados entre logins
+- Botão "Editar" nas fichas de empréstimo da tela inicial (troca pessoa, livro e data de devolução, ajustando a disponibilidade do acervo)
+
+### Sobre os usuários
+- O usuário `admin` fica com todos os dados que já existiam antes desta versão (o banco antigo é atualizado automaticamente e uma cópia é salva como `biblioteca_backup_antes_da_migracao.db`).
+- Cada funcionário cadastrado começa com um espaço vazio e só vê o que ele mesmo cadastrar.
+- Ao excluir um funcionário, todos os dados dele também são apagados.
 
 ## Como rodar no seu computador (ou nos computadores da escola)
 

@@ -185,6 +185,9 @@ h1 { margin-bottom: 4px; }
 .btn-mini-ok:hover { background: #c6e5cd; }
 .btn-mini-excluir { background: #f6ddd6; color: var(--cor-erro); }
 .btn-mini-excluir:hover { background: #edc4b8; }
+.btn-mini-editar { background: #e4ecf6; color: #2b5f8f; }
+.btn-mini-editar:hover { background: #d0deef; }
+a.btn-mini { text-decoration: none; display: inline-block; }
 
 .acoes-principais { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .acoes-form { display: flex; gap: 10px; margin-top: 16px; }

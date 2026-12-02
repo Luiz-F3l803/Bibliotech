@@ -5,6 +5,10 @@
 <h1>Relatórios</h1>
 <p class="subtitulo">Visão geral dos empréstimos, devoluções e livros mais utilizados.</p>
 
+<div class="acoes-principais">
+    <a href="{{ url_for('relatorio_pdf') }}" class="btn btn-primario">📄 Gerar PDF do relatório</a>
+</div>
+
 <div class="cards-resumo">
     <div class="card-resumo">
         <span class="numero">{{ total_emprestimos }}</span>
