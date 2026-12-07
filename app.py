@@ -12,6 +12,8 @@ from datetime import datetime, date, timedelta
 from functools import wraps
 from io import BytesIO
 import os
+import time
+import unicodedata
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -34,12 +36,23 @@ class Funcionario(db.Model):
     usuario = db.Column(db.String(60), unique=True, nullable=False)
     senha_hash = db.Column(db.String(255), nullable=False)
     criado_por = db.Column(db.Integer, index=True)  # id do funcionário que criou este usuário
+    pergunta_seguranca = db.Column(db.String(200))   # usada na recuperação de senha
+    resposta_hash = db.Column(db.String(255))        # resposta guardada com hash (nunca em texto puro)
 
     def set_senha(self, senha):
         self.senha_hash = generate_password_hash(senha)
 
     def checar_senha(self, senha):
         return check_password_hash(self.senha_hash, senha)
+
+    def set_resposta(self, pergunta, resposta):
+        self.pergunta_seguranca = pergunta
+        self.resposta_hash = generate_password_hash(normalizar_resposta(resposta))
+
+    def checar_resposta(self, resposta):
+        if not self.resposta_hash:
+            return False
+        return check_password_hash(self.resposta_hash, normalizar_resposta(resposta))
 
 
 class Aluno(db.Model):
@@ -128,6 +141,44 @@ class Emprestimo(db.Model):
 #  AUTENTICAÇÃO / DECORATOR
 # =========================================================
 
+PERGUNTAS_SEGURANCA = [
+    'Qual o nome do seu primeiro animal de estimação?',
+    'Em que cidade você nasceu?',
+    'Qual o nome da sua primeira escola?',
+    'Qual o seu livro favorito?',
+    'Qual era o apelido que você tinha na infância?',
+]
+
+MAX_FALHAS_RECUPERACAO = 5          # tentativas erradas permitidas
+BLOQUEIO_RECUPERACAO_SEGUNDOS = 600  # 10 minutos de bloqueio depois disso
+TENTATIVAS_RECUPERACAO = {}          # usuario -> (falhas, bloqueado_ate)
+
+
+def normalizar_resposta(texto):
+    """Ignora maiúsculas, acentos e espaços extras: 'São  Paulo' == 'sao paulo'."""
+    texto = unicodedata.normalize('NFKD', (texto or '').strip().lower())
+    texto = ''.join(c for c in texto if not unicodedata.combining(c))
+    return ' '.join(texto.split())
+
+
+def recuperacao_bloqueada(usuario):
+    falhas, ate = TENTATIVAS_RECUPERACAO.get(usuario, (0, 0))
+    if ate > time.time():
+        return True
+    if ate:
+        TENTATIVAS_RECUPERACAO.pop(usuario, None)
+    return False
+
+
+def registrar_falha_recuperacao(usuario):
+    falhas, _ = TENTATIVAS_RECUPERACAO.get(usuario, (0, 0))
+    falhas += 1
+    if falhas >= MAX_FALHAS_RECUPERACAO:
+        TENTATIVAS_RECUPERACAO[usuario] = (0, time.time() + BLOQUEIO_RECUPERACAO_SEGUNDOS)
+    else:
+        TENTATIVAS_RECUPERACAO[usuario] = (falhas, 0)
+
+
 def login_obrigatorio(f):
     @wraps(f)
     def decorada(*args, **kwargs):
@@ -193,6 +244,73 @@ def login():
     return render_template('login.html')
 
 
+@app.route('/esqueci-senha', methods=['GET', 'POST'])
+def esqueci_senha():
+    """Recuperação de senha por pergunta de segurança (funciona offline, sem e-mail).
+    Etapa 1: informa o usuário e vê a pergunta. Etapa 2: responde e define a nova senha."""
+    usuario = request.form.get('usuario', '').strip()
+    pergunta = None
+
+    if request.method == 'POST':
+        func = Funcionario.query.filter_by(usuario=usuario).first() if usuario else None
+
+        if not func or not func.pergunta_seguranca or not func.resposta_hash:
+            # mesma mensagem para usuário inexistente ou sem pergunta cadastrada
+            flash('Não foi possível recuperar a senha deste usuário. '
+                  'Procure o responsável pelo sistema.', 'erro')
+            return render_template('esqueci_senha.html', pergunta=None, usuario='')
+
+        if recuperacao_bloqueada(usuario):
+            flash('Muitas tentativas incorretas. Aguarde 10 minutos e tente novamente.', 'erro')
+            return render_template('esqueci_senha.html', pergunta=None, usuario='')
+
+        pergunta = func.pergunta_seguranca
+
+        if request.form.get('etapa') == '2':
+            resposta = request.form.get('resposta', '')
+            nova = request.form.get('nova_senha', '')
+            confirmar = request.form.get('confirmar_senha', '')
+
+            if not func.checar_resposta(resposta):
+                registrar_falha_recuperacao(usuario)
+                flash('Resposta incorreta.', 'erro')
+            elif len(nova) < 6:
+                flash('A nova senha precisa ter pelo menos 6 caracteres.', 'erro')
+            elif nova != confirmar:
+                flash('A confirmação da senha não confere.', 'erro')
+            else:
+                func.set_senha(nova)
+                db.session.commit()
+                TENTATIVAS_RECUPERACAO.pop(usuario, None)
+                flash('Senha redefinida com sucesso! Entre com a nova senha.', 'sucesso')
+                return redirect(url_for('login'))
+
+    return render_template('esqueci_senha.html', pergunta=pergunta, usuario=usuario)
+
+
+@app.route('/conta', methods=['GET', 'POST'])
+@login_obrigatorio
+def conta():
+    """Cada usuário cadastra a própria pergunta de segurança (usada no 'esqueci minha senha')."""
+    func = db.session.get(Funcionario, uid())
+    if request.method == 'POST':
+        senha_atual = request.form.get('senha_atual', '')
+        pergunta = request.form.get('pergunta', '')
+        resposta = request.form.get('resposta', '')
+        if not func.checar_senha(senha_atual):
+            flash('Senha atual incorreta.', 'erro')
+        elif pergunta not in PERGUNTAS_SEGURANCA:
+            flash('Escolha uma das perguntas da lista.', 'erro')
+        elif len(normalizar_resposta(resposta)) < 2:
+            flash('Informe uma resposta para a pergunta.', 'erro')
+        else:
+            func.set_resposta(pergunta, resposta)
+            db.session.commit()
+            flash('Recuperação de senha configurada com sucesso!', 'sucesso')
+            return redirect(url_for('home'))
+    return render_template('conta.html', func=func, perguntas=PERGUNTAS_SEGURANCA)
+
+
 @app.route('/logout')
 def logout():
     session.clear()
@@ -222,8 +340,11 @@ def home():
     total_emprestimos_ativos = Emprestimo.query.filter_by(funcionario_id=meu, status='Ativo').count()
     total_atrasados = Emprestimo.query.filter_by(funcionario_id=meu, status='Atrasado').count()
 
+    func = db.session.get(Funcionario, meu)
+
     return render_template(
         'home.html',
+        sem_recuperacao=not (func and func.pergunta_seguranca),
         fichas=fichas,
         total_livros=total_livros,
         total_disponiveis=total_disponiveis,
@@ -772,10 +893,22 @@ def migrar_banco():
     print('Banco de dados atualizado: os dados antigos agora pertencem ao usuário admin.')
 
 
+def adicionar_colunas_recuperacao():
+    """Bancos criados antes desta versão ganham as colunas da pergunta de segurança."""
+    from sqlalchemy import inspect, text
+    colunas = [c['name'] for c in inspect(db.engine).get_columns('funcionario')]
+    with db.engine.begin() as conn:
+        if 'pergunta_seguranca' not in colunas:
+            conn.execute(text('ALTER TABLE funcionario ADD COLUMN pergunta_seguranca VARCHAR(200)'))
+        if 'resposta_hash' not in colunas:
+            conn.execute(text('ALTER TABLE funcionario ADD COLUMN resposta_hash VARCHAR(255)'))
+
+
 def inicializar_banco():
     with app.app_context():
         migrar_banco()
         db.create_all()
+        adicionar_colunas_recuperacao()
         if Funcionario.query.count() == 0:
             admin = Funcionario(nome='Administrador(a)', cargo='Bibliotecário(a) Chefe', usuario='admin')
             admin.set_senha('admin123')

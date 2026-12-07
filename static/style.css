@@ -116,6 +116,7 @@ h1 { margin-bottom: 4px; }
 }
 .login-logo { font-size: 2.4rem; margin-bottom: 6px; }
 .login-card h1 { font-size: 1.4rem; margin-bottom: 2px; }
+.link-esqueci { display: block; margin-top: 16px; font-size: 0.85rem; color: var(--cor-principal); }
 .dica-login { font-size: 0.8rem; color: var(--cor-texto-suave); margin-top: 18px; }
 
 /* ---------- Forms ---------- */

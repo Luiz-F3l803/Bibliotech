@@ -16,6 +16,14 @@ Projeto de Desenvolvimento de Sistemas — back-end em Python (Flask) + banco de
 - Cada usuário (login) enxerga apenas os próprios dados: fichas, alunos, professores, turmas, livros e fileiras não são compartilhados entre logins
 - Botão "Editar" nas fichas de empréstimo da tela inicial (troca pessoa, livro e data de devolução, ajustando a disponibilidade do acervo)
 
+### Recuperação de senha ("Esqueci minha senha")
+- Funciona sem internet e sem e-mail, por **pergunta de segurança**.
+- Cada usuário configura a sua em **Minha conta** (a tela inicial mostra um aviso enquanto isso não for feito). **Faça isso logo no primeiro acesso, inclusive com o usuário `admin`.**
+- Na tela de login, clique em "Esqueci minha senha", informe o usuário, responda a pergunta e escolha a nova senha (mínimo 6 caracteres).
+- A resposta é guardada com hash, e maiúsculas, acentos e espaços extras são ignorados na conferência.
+- Depois de 5 respostas erradas, a recuperação daquele usuário fica bloqueada por 10 minutos.
+- Quem nunca configurou a pergunta não consegue recuperar a senha por essa tela.
+
 ### Sobre os usuários
 - O usuário `admin` fica com todos os dados que já existiam antes desta versão (o banco antigo é atualizado automaticamente e uma cópia é salva como `biblioteca_backup_antes_da_migracao.db`).
 - Cada funcionário cadastrado começa com um espaço vazio e só vê o que ele mesmo cadastrar.

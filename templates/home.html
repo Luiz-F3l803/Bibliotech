@@ -2,6 +2,13 @@
 {% block titulo %}Início — Biblioteca Escolar{% endblock %}
 {% block conteudo %}
 
+{% if sem_recuperacao %}
+<div class="alerta-atraso">
+    🔑 Você ainda não configurou a recuperação de senha.
+    <a href="{{ url_for('conta') }}">Configurar agora</a> para poder usar o "Esqueci minha senha".
+</div>
+{% endif %}
+
 {% if total_atrasados > 0 %}
 <div class="alerta-atraso">
     ⚠️ Atenção: há <strong>{{ total_atrasados }}</strong> empréstimo(s) com devolução atrasada!
